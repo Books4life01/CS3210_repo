@@ -1,3 +1,6 @@
+#ifndef _SPINLOCK_H
+#define _SPINLOCK_H
+
 #include <stdatomic.h>
 
 // Mutual exclusion lock.
@@ -11,3 +14,4 @@ struct spinlock {
                      // that locked the lock.
 };
 
+#endif // _SPINLOCK_H

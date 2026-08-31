@@ -1,5 +1,5 @@
 <!-- Added -->
-# Lab 4 -- User-Isolation, File Permissions and Large File Support
+# Lab 5 -- User-Isolation, File Permissions and Large File Support
 
 The purpose of this lab is to have you explore how the kernel can enable
 user-space applications to build their own isolation and login systems through
@@ -12,7 +12,7 @@ The expectation is for you to utilize these tools when building your login
 system to safely but efficiently store user data.
 
 NOTE: For simplicity, and to avoid autograder build failures, the branch for
-Lab 4 has the userspace components for all new system calls already
+Lab 5 has the userspace components for all new system calls already
 implemented. You are expected to add the kernel-side component of these calls.
 
 ## Part 1 -- Adding Users
@@ -309,9 +309,151 @@ We would now like to support file sizes upto 8MB (1MB = $2^{20}$ bytes). To do s
 
 ### Design Choices
 
-Inherent to this part of the lab is a fundamental design choice which will accordingly determine the maximum file size that can be supported. We have provided the syscall ```report_stats``` to report the number of disk inode reads, disk inode writes, disk data reads and disk data writes at any point in the system, for which the relevant functionality is defined in ```lab4_ag.c``` and other FS-related kernel source files. The syscall makes use of the struct ```disk_stat``` defined in ```stat.h```. This information will be used to autograde the design choice made; the design choice should not result in a significantly high number of disk I/Os. 
+Inherent to this part of the lab is a fundamental design choice which will accordingly determine the maximum file size that can be supported. We have provided the syscall ```report_stats``` to report the number of disk inode reads, disk inode writes, disk data reads and disk data writes at any point in the system, for which the relevant functionality is defined in ```lab5_ag.c``` and other FS-related kernel source files. The syscall makes use of the struct ```disk_stat``` defined in ```stat.h```. This information will be used to autograde the design choice made; the design choice should not result in a significantly high number of disk I/Os. 
 
 <!-- For this part of the lab, you will have to compare (at least) two different designs and write up a basic report describing the pros and cons of the different designs with respect to the metrics observed for these two workloads, explaining briefly why these differences arise. We also encourage you to develop more workloads to compare the different designs.  -->
+
+## Part 5 -- Filesystem Policy Filters
+
+In lecture, you learned about Extended Berkeley Packet Filters (eBPFs), which
+facilitate extensibility in operating system kernels. In this final part, you
+will provide a simple mechanism to customize the xv6 kernel by installing BPF
+programs that enforce policy over filesystem operations, specifically, how
+many inodes a user is allowed to create during the current boot to prevent
+resource exhaustion. **We will track this by counting the number of inodes per user.**
+
+This lab's expectations are significantly simpler than those of real eBPF.
+You'll be implementing an in-kernel virtual machine (VM), an interpreter for
+an instruction set, and a small persistent map, but you won't implement
+verification or JIT-compilation. The only supported hooks are around inode
+creation and deletion. Do not go overboard with edge cases; malicious, unsafe,
+or incorrect BPF programs are undefined behavior for this lab since you will
+not be implementing a verifier. You may assume a loaded program is never
+notified of a close that wasn't preceded by a matching, passed open. You do
+not need to defend against unbalanced open/close notifications. You may also
+assume that when a owner of an inode leaves, it is considered as undefined
+behavior. Since the map is 16 bytes, you can assume that there will be at
+most 15 active uid's being tracked in the BPF map.
+
+xv6 BPF VM Description:
+- Harvard architecture
+- 8 registers, 8 bits each
+- 512 bytes of memory. `mem` is reset and `mem[0]` is set to the calling
+  process's uid on every run. `ld 0, <dst_reg>` loads the uid
+- A 16-byte persistent BPF map, one counter per uid (indices 0-15), separate from
+  `mem` above. Unlike `mem`, the map is **not** cleared between runs of a
+  program; this is what makes it a BPF map.
+- Instruction store capacity of 128 instructions, **per hook**. One program
+  may be loaded for the open hook and a separate program for the close hook
+  at the same time. Each is independently loaded and independently run;
+  neither program needs to know the other exists. They only interact through
+  the shared map.
+- One instruction pointer (`ip`), which is an index into the instruction
+  store of whichever hook's program is currently executing (e.g. `ip=0`
+  refers to the first instruction, `ip=1` refers to the second, etc.)
+- BPF programs must end in a `ret_pass` or `ret_drop` instruction. On a
+  close notification, the return value is ignored: the program is only
+  given the opportunity to update its own map state.
+
+xv6 BPF VM ISA:
+```
+ld <src_addr>, <dst_reg>
+Pseudocode:
+dst_reg = mem[src_addr];
+
+ldi <imm>, <dst_reg>
+Pseudocode:
+dst_reg = imm;
+
+je <reg0>, <reg1>, <offset>
+Pseudocode:
+if (reg0 == reg1) ip += offset;
+
+jgt <reg0>, <reg1>, <offset>
+Pseudocode:
+if (reg0 > reg1) ip += offset;
+
+jge <reg0>, <reg1>, <offset>
+Pseudocode:
+if (reg0 >= reg1) ip += offset;
+
+add <reg0>, <dst_reg>
+Pseudocode:
+dst_reg = dst_reg + reg0;
+
+sub <reg0>, <dst_reg>
+Pseudocode:
+dst_reg = dst_reg - reg0;
+
+call <imm>
+Pseudocode:
+invoke helper function <imm>. Currently defined helpers:
+  BPF_FUNC_map_lookup_elem (1): reg0 = map[reg0]
+  BPF_FUNC_map_update_elem (2): map[reg0] = reg1
+
+ret_pass
+Pass the operation, exits the filter program.
+
+ret_drop
+Drop (deny) the operation, exits the filter program. Only meaningful on an
+open check; ignored on a close notification.
+```
+
+### Requirements
+
+Implement the following functions prototyped in `kernel/include/bpf.h`:
+```c
+void bpf_init(void);
+Description:
+Initializes the BPF VM.
+
+int bpf_load(const union bpf_attr *attr);
+Description:
+Loads a BPF program into the VM
+
+Return Value:
+-1 on invalid args, 0 otherwise
+
+int bpf_run(int hook);
+Description:
+Runs the currently loaded program for the given hook (HOOK_OPEN or
+HOOK_CLOSE) against the calling process.
+
+Return Value:
+0 to pass the operation, -1 to drop it
+```
+
+Place these functions appropriately in the kernel. Then, implement the
+following system call:
+```c
+int bpf(int cmd, union bpf_attr *attr);
+Description:
+Multiplexed BPF syscall. cmd selects the operation:
+  BPF_PROG_LOAD (0): loads attr->prog.insns (attr->prog.insn_cnt
+    instructions) as the program for attr->prog.hook (HOOK_OPEN or
+    HOOK_CLOSE).
+  BPF_MAP_LOOKUP_ELEM (1): reads map[attr->map.index] into attr->map.value.
+  BPF_MAP_UPDATE_ELEM (2): writes attr->map.value into map[attr->map.index].
+
+Return Value:
+-1 on invalid args, 0 otherwise
+```
+Finally, wire `bpf_run` into inode creation and deletion. Keep the existing
+hook names: `HOOK_OPEN` checks allocation of a new inode, and `HOOK_CLOSE`
+notifies reclamation of an inode after its last link and reference are gone.
+Opening an existing file, closing a descriptor, `dup`, `fork`, and hard links
+do not acquire additional inode counts.
+
+Start the map empty each boot; do not scan the initial filesystem. For this
+lab, assume balanced creation/deletion notifications for inodes created during
+the current session, with deletion performed by their owner. Cross-user deletion
+and accounting for inodes from previous boots are outside the scope.
+
+The map must be readable and writable directly from userspace, not just from
+inside a running BPF program.
+
+### Testing
+Try writing a simple eBPF resource policy using the map as a counter.
 
 ## Autograder
 
@@ -322,6 +464,7 @@ autograder are categorized in the following manner:
 - Filesystem: 5 - 17
 - Login: 18 - 27
 - Large File Support: 28 - 32
+- BPF: ????
 
 When submitting utilize the provided `scripts/submit.sh`. If you do not have
 Python 3.7+ on your local machine, run this script in the Docker container.
@@ -333,5 +476,5 @@ parts can rely on elements from previous parts as was the case in previous labs.
 
 ## Hand Grading
 
-Lab 4 also includes a hand-grading portion. Hand-grading for Lab 4 will check
+Lab 5 also includes a hand-grading portion. Hand-grading for Lab 5 will check
 for code/implementation correctness and will involve a review of `login_design.md`.
