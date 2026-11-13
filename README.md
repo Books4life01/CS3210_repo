@@ -333,11 +333,11 @@ notified of a close that wasn't preceded by a matching, passed open. You do
 not need to defend against unbalanced open/close notifications. You may also
 assume that when a owner of an inode leaves, it is considered as undefined
 behavior. Since the map is 16 bytes, you can assume that there will be at
-most 15 active uid's being tracked in the BPF map.
+most 16 active uid's being tracked in the BPF map.
 
 xv6 BPF VM Description:
 - Harvard architecture
-- 8 registers, 8 bits each
+- 8 byte-width registers
 - 512 bytes of memory. `mem` is reset and `mem[0]` is set to the calling
   process's uid on every run. `ld 0, <dst_reg>` loads the uid
 - A 16-byte persistent BPF map, one counter per uid (indices 0-15), separate from
@@ -349,8 +349,9 @@ xv6 BPF VM Description:
   neither program needs to know the other exists. They only interact through
   the shared map.
 - One instruction pointer (`ip`), which is an index into the instruction
-  store of whichever hook's program is currently executing (e.g. `ip=0`
-  refers to the first instruction, `ip=1` refers to the second, etc.)
+  store of the hook's program that is currently executing. `ip` points to the
+  next instruction to execute (e.g. `ip=0` refers to the first instruction,
+  `ip=1` refers to the second, etc.)
 - BPF programs must end in a `ret_pass` or `ret_drop` instruction. On a
   close notification, the return value is ignored: the program is only
   given the opportunity to update its own map state.
@@ -388,8 +389,8 @@ dst_reg = dst_reg - reg0;
 call <imm>
 Pseudocode:
 invoke helper function <imm>. Currently defined helpers:
-  BPF_FUNC_map_lookup_elem (1): reg0 = map[reg0]
-  BPF_FUNC_map_update_elem (2): map[reg0] = reg1
+  BPF_FUNC_map_lookup_elem (1): r0 = map[r0]
+  BPF_FUNC_map_update_elem (2): map[r0] = r1
 
 ret_pass
 Pass the operation, exits the filter program.
@@ -398,6 +399,11 @@ ret_drop
 Drop (deny) the operation, exits the filter program. Only meaningful on an
 open check; ignored on a close notification.
 ```
+
+For the `call` instruction, `r0` and `r1` refer to the 0th and 1st indices in
+the VM's register file (0-indexed). The rest of the instructions that refer to
+`reg0` and `reg1` refer to the registers indicated in the instruction operands,
+not the 0th and 1st indices necessarily. 
 
 ### Requirements
 
@@ -409,7 +415,7 @@ Initializes the BPF VM.
 
 int bpf_load(const union bpf_attr *attr);
 Description:
-Loads a BPF program into the VM
+Loads a BPF program into the VM.
 
 Return Value:
 -1 on invalid args, 0 otherwise
@@ -464,7 +470,7 @@ autograder are categorized in the following manner:
 - Filesystem: 5 - 17
 - Login: 18 - 27
 - Large File Support: 28 - 32
-- BPF: ????
+- BPF: 33 - 41
 
 When submitting utilize the provided `scripts/submit.sh`. If you do not have
 Python 3.7+ on your local machine, run this script in the Docker container.
