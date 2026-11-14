@@ -469,8 +469,8 @@ autograder are categorized in the following manner:
 - User: 1 - 4
 - Filesystem: 5 - 17
 - Login: 18 - 27
-- Large File Support: 28 - 32
-- BPF: 33 - 41
+- Large File Support: 28 - 33
+- BPF: 34 - 42
 
 When submitting utilize the provided `scripts/submit.sh`. If you do not have
 Python 3.7+ on your local machine, run this script in the Docker container.
