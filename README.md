@@ -1,4 +1,3 @@
-<!-- Added -->
 # Lab 5 -- User-Isolation, File Permissions and Large File Support
 
 The purpose of this lab is to have you explore how the kernel can enable
@@ -278,14 +277,12 @@ lowered to its uid
 - Changes made in the `xv6-qemu` file system will not persist to
 `login-xv6-qemu` and vice versa since they use different file system images.
 
-<!-- Added -->
 ## Part 4 -- Large File Support
 
 Currently, the file system in xv6 is designed such that the maximum file size is only 140 sectors/blocks (in xv6, the size of a block and disk sector coincide). What if we want to store a large file, e.g., an image? In this part of the lab, you will be adding support for much larger file sizes. 
 
 ### Free Blocks on Disk
 
-<!-- TODO: Replace with correct name and syscall -->
 To facilitate the tests for this part of the lab, you will first develop a simple reporting tool to check the number of free sectors on disk. For this, you must implement the function ```get_free_blocks``` as described below:
 
 ```c
@@ -311,7 +308,6 @@ We would now like to support file sizes upto 8MB (1MB = $2^{20}$ bytes). To do s
 
 Inherent to this part of the lab is a fundamental design choice which will accordingly determine the maximum file size that can be supported. We have provided the syscall ```report_stats``` to report the number of disk inode reads, disk inode writes, disk data reads and disk data writes at any point in the system, for which the relevant functionality is defined in ```lab5_ag.c``` and other FS-related kernel source files. The syscall makes use of the struct ```disk_stat``` defined in ```stat.h```. This information will be used to autograde the design choice made; the design choice should not result in a significantly high number of disk I/Os. 
 
-<!-- For this part of the lab, you will have to compare (at least) two different designs and write up a basic report describing the pros and cons of the different designs with respect to the metrics observed for these two workloads, explaining briefly why these differences arise. We also encourage you to develop more workloads to compare the different designs.  -->
 
 ## Part 5 -- Filesystem Policy Filters
 
