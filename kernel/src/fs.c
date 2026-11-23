@@ -669,3 +669,11 @@ nameiparent(char *path, char *name)
 {
   return namex(path, 1, name);
 }
+
+
+int chown(const char *filename, int uid){
+  return 0;
+}
+int chmod(const char* filename, int perms){
+  return 0;
+}

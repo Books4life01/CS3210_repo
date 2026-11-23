@@ -52,6 +52,9 @@ struct inode*   nameiparent(char*, char*);
 int             readi(struct inode*, char*, uint, uint);
 void            stati(struct inode*, struct stat*);
 int             writei(struct inode*, char*, uint, uint);
+int chmod(const char * filename, int perms);
+int chown(const char * filename, int uid);
+
 
 // ide.c
 void            ideinit(void);
@@ -120,6 +123,8 @@ void            userinit(void);
 int             wait(void);
 void            wakeup(void*);
 void            yield(void);
+int getuid();
+int setuid(int);
 
 // swtch.S
 void            swtch(struct context**, struct context*);

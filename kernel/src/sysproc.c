@@ -89,3 +89,13 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+int sys_setuid(void){
+  int uid;
+  if(argint(0, &uid) < 0){
+    return -1;
+  }
+  return setuid(uid);
+}
+int sys_getuid(void){
+  return getuid();
+}

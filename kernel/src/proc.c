@@ -138,6 +138,7 @@ userinit(void)
   p->tf->eflags = FL_IF;
   p->tf->esp = PGSIZE;
   p->tf->eip = 0;  // beginning of initcode.S
+  p->uid = 0;
 
   safestrcpy(p->name, "initcode", sizeof(p->name));
   p->cwd = namei("/");
@@ -199,6 +200,7 @@ fork(void)
   np->sz = curproc->sz;
   np->parent = curproc;
   *np->tf = *curproc->tf;
+  np->uid = curproc->uid;//same uid as parent
 
   // Clear %eax so that fork returns 0 in the child.
   np->tf->eax = 0;
@@ -531,4 +533,18 @@ procdump(void)
     }
     cprintf("\n");
   }
+}
+
+int setuid(int uid){
+  if(myproc()->uid==0 && uid >= 0 &&uid <= 0xFFFF){
+    myproc()->uid = uid;
+    return 0;
+  }
+  else{
+    return -1;
+  }
+
+}
+int getuid(){
+  return myproc()->uid;
 }

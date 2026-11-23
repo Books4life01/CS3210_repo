@@ -453,3 +453,13 @@ sys_report_stats(void)
     return -1;
   return report_stats(dstat);
 }
+
+int sys_chown(void){
+  char* filename;
+  int uid;
+  if(argint(1, &uid) < 0 || argstr(0, &filename) < 0){
+    return -1;
+  }
+  return chown(filename, uid);
+
+}
