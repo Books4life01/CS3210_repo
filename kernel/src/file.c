@@ -86,6 +86,7 @@ filestat(struct file *f, struct stat *st)
   if(f->type == FD_INODE){
     ilock(f->ip);
     if(can_acess_file(f->ip, 1, 0) < 0){
+      iunlock(f->ip);
       return -1;
     }
     stati(f->ip, st);

@@ -10,6 +10,8 @@ set(bootblock_SOURCES
 
 add_library(bootblockobjs OBJECT
   ${bootblock_SOURCES})
+target_compile_options(bootblockobjs PRIVATE $<$<COMPILE_LANGUAGE:C>:-Os>)
+
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -static -fno-builtin -fno-pic -nostdinc -m32")
 set(CMAKE_ASM_FLAGS "${CMAKE_C_FLAGS}")

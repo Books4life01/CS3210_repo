@@ -279,6 +279,8 @@ create(char *path, short type, short major, short minor)
   ip->major = major;
   ip->minor = minor;
   ip->nlink = 1;
+  if(type == T_DEV)
+    ip->perms = PROT_R | PROT_W;   // device nodes (console) usable by any user
   iupdate(ip);
 
   if(type == T_DIR){  // Create . and .. entries.
