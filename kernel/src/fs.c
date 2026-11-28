@@ -205,6 +205,8 @@ ialloc(uint dev, short type)
     if(dip->type == 0){  // a free inode
       memset(dip, 0, sizeof(*dip));
       dip->type = type;
+      dip->owner = myproc()->uid;
+      dip->perms = 0;
       log_write(bp);   // mark it allocated on the disk
       brelse(bp);
       return iget(dev, inum);
@@ -231,6 +233,8 @@ iupdate(struct inode *ip)
   dip->minor = ip->minor;
   dip->nlink = ip->nlink;
   dip->size = ip->size;
+  dip->owner = ip->owner;
+  dip->perms = ip->perms;
   memmove(dip->addrs, ip->addrs, sizeof(ip->addrs));
   log_write(bp);
   brelse(bp);
@@ -304,6 +308,8 @@ ilock(struct inode *ip)
     ip->minor = dip->minor;
     ip->nlink = dip->nlink;
     ip->size = dip->size;
+    ip->owner = dip->owner;
+    ip->perms = dip->perms;
     memmove(ip->addrs, dip->addrs, sizeof(ip->addrs));
     brelse(bp);
     ip->valid = 1;
@@ -527,10 +533,14 @@ dirlookup(struct inode *dp, char *name, uint *poff)
 {
   uint off, inum;
   struct dirent de;
+  //ensure we have read acess to this inode
+
 
   if(dp->type != T_DIR)
     panic("dirlookup not DIR");
-
+  if(can_acess_file(dp, 1, 0)<0){
+    return 0;
+  }
   for(off = 0; off < dp->size; off += sizeof(de)){
     if(readi(dp, (char*)&de, off, sizeof(de)) != sizeof(de))
       panic("dirlookup read");
@@ -559,6 +569,9 @@ dirlink(struct inode *dp, char *name, uint inum)
   // Check that name is not present.
   if((ip = dirlookup(dp, name, 0)) != 0){
     iput(ip);
+    return -1;
+  }
+  if(can_acess_file(dp, 1, 1)<0){
     return -1;
   }
 
@@ -622,6 +635,7 @@ skipelem(char *path, char *name)
 // If parent != 0, return the inode for the parent and copy the final
 // path element into name, which must have room for DIRSIZ bytes.
 // Must be called inside a transaction since it calls iput().
+//return null(0) if acess is not valid
 static struct inode*
 namex(char *path, int nameiparent, char *name)
 {
@@ -634,7 +648,14 @@ namex(char *path, int nameiparent, char *name)
 
   while((path = skipelem(path, name)) != 0){
     ilock(ip);
+
+    //check to see if path lookup is valid
+
     if(ip->type != T_DIR){
+      iunlockput(ip);
+      return 0;
+    }
+    if(can_acess_file(ip, 1, 0)<0){
       iunlockput(ip);
       return 0;
     }
@@ -672,8 +693,79 @@ nameiparent(char *path, char *name)
 
 
 int chown(const char *filename, int uid){
-  return 0;
+
+  //ensure uid is valid
+  if(uid <0 || uid >0xFFFF){
+    return -1;
+  }
+  //we might write to disk so we need to wrap in log
+    begin_op();
+
+  //look up inode associated with filename
+  struct inode* ip = namei((char*)filename);
+  //namei ensure the path is readable
+  if(ip == 0){
+    end_op();
+    return -1;
+  }
+  ilock(ip);
+  //update owner
+  if(ip->owner == myproc()->uid || myproc()->uid == 0){
+    ip->owner = uid;
+    
+    iupdate(ip);
+    iunlockput(ip);
+    end_op();
+    return 0;
+  }
+  else{
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
 }
 int chmod(const char* filename, int perms){
-  return 0;
+  if(perms & ~(PROT_R|PROT_W)){
+    return -1;//invalid perms
+  }
+  //we might write to disk so we need to wrap in log
+    begin_op();
+
+  //look up inode associated with filename
+  struct inode* ip = namei((char*)filename);
+  //namei ensure the path is readable
+  if(ip == 0){
+    end_op();
+    return -1;
+  }
+  ilock(ip);
+  //update perms
+  if(ip->owner == myproc()->uid || myproc()->uid == 0){
+    ip->perms = perms;
+    
+    iupdate(ip);
+    iunlockput(ip);
+    end_op();
+    return 0;
+  }
+  else{
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
+}
+//return 1 is valid, -1 if not
+int can_acess_file(struct inode* ip, int read, int write){
+  if(ip->owner == myproc()->uid || myproc()->uid ==0){
+    return 1;
+  }
+  
+  if(write&&!(ip->perms&PROT_W)){
+    return -1;
+  }
+  if(read&&!(ip->perms&PROT_R))
+  {return -1;
+  }
+  return 1;
+
 }

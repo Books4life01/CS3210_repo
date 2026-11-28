@@ -23,6 +23,8 @@ struct inode {
   short nlink;
   uint size;
   uint addrs[NDIRECT+1];
+  ushort owner; //uid
+  ushort perms; //set by PORT W, PROT R
 };
 
 // table mapping major device number to

@@ -54,6 +54,7 @@ void            stati(struct inode*, struct stat*);
 int             writei(struct inode*, char*, uint, uint);
 int chmod(const char * filename, int perms);
 int chown(const char * filename, int uid);
+int can_acess_file(struct inode* ip, int read, int write);
 
 
 // ide.c

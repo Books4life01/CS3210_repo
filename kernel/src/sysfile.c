@@ -137,6 +137,7 @@ sys_link(void)
     end_op();
     return -1;
   }
+  
 
   ip->nlink++;
   iupdate(ip);
@@ -209,6 +210,11 @@ sys_unlink(void)
     goto bad;
   ilock(ip);
 
+  if(can_acess_file(dp, 1,1)<0){
+    iunlockput(ip);
+    goto bad;
+  }
+
   if(ip->nlink < 1)
     panic("unlink: nlink < 1");
   if(ip->type == T_DIR && !isdirempty(ip)){
@@ -258,10 +264,18 @@ create(char *path, short type, short major, short minor)
     return 0;
   }
 
+  if(can_acess_file(dp, 1, 1)<0){
+      iunlockput(dp);
+      return 0;
+    }
+  
+
   if((ip = ialloc(dp->dev, type)) == 0)
     panic("create: ialloc");
 
   ilock(ip);
+  
+
   ip->major = major;
   ip->minor = minor;
   ip->nlink = 1;
@@ -296,9 +310,16 @@ sys_open(void)
 
   begin_op();
 
+  
   if(omode & O_CREATE){
     ip = create(path, T_FILE, 0, 0);
+    
     if(ip == 0){
+      end_op();
+      return -1;
+    }
+    if(can_acess_file(ip, !(omode&O_WRONLY), (omode& O_WRONLY)||(omode&O_RDWR)) < 0){
+      iunlockput(ip);
       end_op();
       return -1;
     }
@@ -308,6 +329,11 @@ sys_open(void)
       return -1;
     }
     ilock(ip);
+    if(can_acess_file(ip, !(omode&O_WRONLY), (omode& O_WRONLY)||(omode&O_RDWR)) < 0){
+      iunlockput(ip);
+      end_op();
+      return -1;
+    }
     if(ip->type == T_DIR && omode != O_RDONLY){
       iunlockput(ip);
       end_op();
@@ -387,6 +413,11 @@ sys_chdir(void)
     end_op();
     return -1;
   }
+  if(can_acess_file(ip, 1, 0)<0){
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
   iunlock(ip);
   iput(curproc->cwd);
   end_op();
@@ -461,5 +492,14 @@ int sys_chown(void){
     return -1;
   }
   return chown(filename, uid);
+
+}
+int sys_chmod(void){
+  char* filename;
+  int perm;
+  if(argint(1, &perm) < 0 || argstr(0, &filename) < 0){
+    return -1;
+  }
+  return chmod(filename, perm);
 
 }

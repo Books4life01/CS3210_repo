@@ -36,5 +36,7 @@ set(user_SOURCES
   # Test programs
   src/crypto/test/test_sha256.c
   src/crypto/test/test_aes256.c
+  src/testuid.c
+
   )
 

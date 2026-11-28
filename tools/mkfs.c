@@ -241,6 +241,8 @@ ialloc(ushort type)
   din.type = xshort(type);
   din.nlink = xshort(1);
   din.size = xint(0);
+  din.owner = xshort(0);
+  din.perms = xshort(PROT_R|PROT_W);
   winode(inum, &din);
   return inum;
 }

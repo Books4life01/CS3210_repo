@@ -30,6 +30,13 @@ exec(char *path, char **argv)
   ilock(ip);
   pgdir = 0;
 
+  //process must have read acess to exec the file
+  if(can_acess_file(ip, 1, 0) < 0){
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
+
   // Check ELF header
   if(readi(ip, (char*)&elf, 0, sizeof(elf)) != sizeof(elf))
     goto bad;
