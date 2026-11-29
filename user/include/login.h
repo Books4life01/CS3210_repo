@@ -1,7 +1,38 @@
 #ifndef INCLUDE_LOGIN_h_
 #define INCLUDE_LOGIN_h_
+#include "crypto.h"
+#include "crypto/sha256.h"
+#include "crypto/aes256.h"
 
 #define MAX_INPUT_SIZE (100)
+typedef struct userEntry{
+  ushort uid;
+  char salt[SHA256_SIZE_BYTES];
+  char password_hash[SHA256_SIZE_BYTES];
+  char encrypted_username[MAX_INPUT_SIZE];
+} userEntry;
+typedef struct login_metadata{
+  int lastUsedUid;
+} login_metadata;
+
+
+
+int get_next_uid();
+int get_user(char* username, userEntry *out);
+int encrypt_username(int uid, char* data, int should_decrypt);
+void getEncryptKey(int uid, uchar* out_key);
+int encrypt_password(char* password, char* salt, char* hashed_password);
+int read_full_entry(userEntry *user, int fd);
+int read_exact(int fd, void* dst, int size);
+int write_exact(int fd, const void* dst, int size);
+void get_salt(char* salt_dst, char* username);
+int sha256_equal(const uchar *a, const uchar *b);
+int get_to_end(int fd);
+
+
+
+
+
 
 /**
  * Hook into user/src/login/login_init.c in order to intialize any files or
