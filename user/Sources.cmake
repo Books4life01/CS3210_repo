@@ -8,6 +8,7 @@ set(ulib_SOURCES
 
   # Common library functions
   src/ulib.c
+  src/benchreport.c
   src/umalloc.c
   src/printf.c
   )
@@ -22,4 +23,11 @@ set(user_SOURCES
   # Common utility programs
   src/ls.c
   src/echo.c
+
+  # Workload harness
+  src/benchmark/mmult.c
+  src/benchmark/compress.c
+  src/benchmark/ping.c
+  src/benchmark/networkd.c
+  src/workload.c
   )

@@ -7,22 +7,22 @@ GRAPHIC="-nographic"
 VERBOSE=false
 
 function print_help() {
-  print "usage $0 [-c|--num-cpus=NUM_CPUS] [-g|--gdb] [-x|-x-server] [-v|--verbose] [-m|--memory=PHYS_MEMORY]"
-  print "    -h  -\? --help  -- Display this message"
-  print "    -c  --num-cpus  -- The number of CPUS to give to xv6, default is ${CPUS}"
-  print "    -g  --gdb       -- Enable gdb connections"
-  print "    -x  --x-server  -- Turn on the x server display"
-  print "    -v  --verbose   -- More verbose printing from this script"
-  print "    -m  --memory    -- Set the amount of memory to give to xv6 (default is ${MEMORY})"
+  cat <<USAGE
+Usage: $0 [-c|--num-cpus NUM_CPUS] [-g|--gdb] [-x|--x-server] [-v|--verbose] [-m|--memory PHYS_MEMORY]
+    -h  -? --help  -- Display this message
+    -c  --num-cpus -- The number of CPUs to give to xv6, default is ${CPUS}
+    -g  --gdb      -- Enable gdb connections and pause at startup
+    -x  --x-server -- Turn on the graphical display
+    -v  --verbose  -- Print the QEMU command
+    -m  --memory   -- Physical memory in MiB, default is ${MEMORY}
+USAGE
 }
 
 OPTIONS="h?c:gxvm:"
 LONGOPTS="help,num-cpus:,gdb,x-server,verbose,memory:"
 
-! PARSED=$(getopt --options=${OPTIONS} --longoptions=${LONGOPTS} --name "$0" -- "$@")
-
-if [[ ${PIPESTATUS[0]} -ne 0 ]]; then
-  print_help
+if ! PARSED=$(getopt --options=${OPTIONS} --longoptions=${LONGOPTS} --name "$0" -- "$@"); then
+  print_help >&2
   exit 1
 fi
 
@@ -48,6 +48,14 @@ while true; do
       GDB="-S -gdb tcp::26000"
       shift
       ;;
+    -m|--memory)
+      MEMORY="$2"
+      shift 2
+      ;;
+    -x|--x-server)
+      GRAPHIC=""
+      shift
+      ;;
     --)
       shift
       break
@@ -62,11 +70,25 @@ done
 
 
 
-SCRIPT="qemu-system-i386 ${GRAPHIC} -drive file=user/fs.img,index=1,media=disk,format=raw -drive file=xv6.img,index=0,media=disk,format=raw -smp ${CPUS} -m ${MEMORY} ${GDB}"
+case "$CPUS" in ''|*[!0-9]*|0) echo "CPU count must be positive" >&2; exit 1 ;; esac
+case "$MEMORY" in ''|*[!0-9]*|0) echo "Memory must be a positive number of MiB" >&2; exit 1 ;; esac
 
-if [[ ${VERBOSE} ]]; then
-  echo "COMMAND: ${SCRIPT}"
+SCRIPT=(qemu-system-i386)
+if [[ -n "$GRAPHIC" ]]; then
+  SCRIPT+=("$GRAPHIC")
+fi
+SCRIPT+=(-drive file=user/fs.img,index=1,media=disk,format=raw
+         -drive file=xv6.img,index=0,media=disk,format=raw
+         -smp "$CPUS" -m "$MEMORY")
+if [[ -n "$GDB" ]]; then
+  SCRIPT+=(-S -gdb tcp::26000)
 fi
 
-${SCRIPT}
+if [[ "$VERBOSE" == true ]]; then
+  printf 'COMMAND:'
+  printf ' %q' "${SCRIPT[@]}"
+  printf '\n'
+fi
+
+exec "${SCRIPT[@]}"
 

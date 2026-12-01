@@ -23,6 +23,8 @@ int getpid(void);
 char* sbrk(int);
 int sleep(int);
 int uptime(void);
+// MiniLab: the user stub is provided. Complete the kernel syscall path.
+int setscheduler(int, int, int);
 
 // ulib.c
 int stat(const char*, struct stat*);

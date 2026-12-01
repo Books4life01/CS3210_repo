@@ -89,3 +89,10 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+int
+sys_setscheduler(void)
+{
+  // TODO: fetch and validate arguments, then call your setscheduler helper.
+  return -1;
+}

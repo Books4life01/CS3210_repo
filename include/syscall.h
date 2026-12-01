@@ -20,3 +20,6 @@
 #define SYS_link   19
 #define SYS_mkdir  20
 #define SYS_close  21
+
+// Syscall numbers. You will need to complete the syscall path.
+#define SYS_setscheduler 22
