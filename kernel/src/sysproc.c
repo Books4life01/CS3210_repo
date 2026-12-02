@@ -93,6 +93,12 @@ sys_uptime(void)
 int
 sys_setscheduler(void)
 {
-  // TODO: fetch and validate arguments, then call your setscheduler helper.
-  return -1;
+  int pid, policy, priority;
+
+  if(argint(0, &pid) < 0 ||
+     argint(1, &policy) < 0 ||
+     argint(2, &priority) < 0)
+    return -1;
+
+  return setscheduler(pid, policy, priority);
 }

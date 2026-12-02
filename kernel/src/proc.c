@@ -20,6 +20,58 @@ extern void trapret(void);
 
 static void wakeup1(void *chan);
 
+#define MLFQ_LEVELS 3
+#define MLFQ_AGING_TICKS 4
+#define MLFQ_HIGH_PRIORITY 16
+
+static int
+mlfq_quantum(int queue)
+{
+  if(queue == 0)
+    return 2;
+  if(queue == 1)
+    return 4;
+  return 8;
+}
+
+static int
+mlfq_base_queue(int priority)
+{
+  if(priority >= MLFQ_HIGH_PRIORITY)
+    return 0;
+  if(priority > 0)
+    return 1;
+  return 2;
+}
+
+static int
+mlfq_wake_queue(int priority)
+{
+  if(priority >= MLFQ_HIGH_PRIORITY)
+    return 0;
+  return 1;
+}
+
+void
+mlfq_age(void)
+{
+  struct proc *p;
+
+  acquire(&ptable.lock);
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->state != RUNNABLE)
+      continue;
+
+    p->sched_wait++;
+    if(p->sched_wait >= MLFQ_AGING_TICKS){
+      if(p->sched_queue > 0)
+        p->sched_queue--;
+      p->sched_wait = 0;
+    }
+  }
+  release(&ptable.lock);
+}
+
 void
 pinit(void)
 {
@@ -88,7 +140,10 @@ allocproc(void)
 found:
   p->state = EMBRYO;
   p->pid = nextpid++;
-  // TODO: initialize your scheduling metadata here.
+  p->sched_priority = 0;
+  p->sched_queue = mlfq_base_queue(0);
+  p->sched_ticks = 0;
+  p->sched_wait = 0;
 
   release(&ptable.lock);
 
@@ -321,25 +376,28 @@ scheduler(void)
 {
   struct proc *p;
   struct cpu *c = mycpu();
+  int queue;
   c->proc = 0;
 
   for(;;){
     sti();
 
-    // Ordinary xv6 round robin. TODO: implement your SCHED_OTHER policy.
     acquire(&ptable.lock);
-    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
-      if(p->state != RUNNABLE)
-        continue;
+    for(queue = 0; queue < MLFQ_LEVELS; queue++){
+      for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+        if(p->state != RUNNABLE || p->sched_queue != queue)
+          continue;
 
-      c->proc = p;
-      switchuvm(p);
-      p->state = RUNNING;
+        c->proc = p;
+        switchuvm(p);
+        p->state = RUNNING;
+        p->sched_wait = 0;
 
-      // The process releases ptable.lock and reacquires it before returning.
-      swtch(&(c->scheduler), p->context);
-      switchkvm();
-      c->proc = 0;
+        // The process releases ptable.lock and reacquires it before returning.
+        swtch(&(c->scheduler), p->context);
+        switchkvm();
+        c->proc = 0;
+      }
     }
     release(&ptable.lock);
   }
@@ -348,10 +406,35 @@ scheduler(void)
 int
 setscheduler(int pid, int policy, int priority)
 {
-  // TODO: validate the request and update your scheduling metadata.
-  (void)pid;
-  (void)policy;
-  (void)priority;
+  struct proc *p;
+  struct proc *caller = myproc();
+
+  if(policy != SCHED_OTHER || priority < 0)
+    return -1;
+
+  acquire(&ptable.lock);
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->pid != pid)
+      continue;
+
+    if(p->state == UNUSED || p->state == EMBRYO || p->state == ZOMBIE){
+      release(&ptable.lock);
+      return -1;
+    }
+
+    if(p != caller && p->parent != caller){
+      release(&ptable.lock);
+      return -1;
+    }
+
+    p->sched_priority = priority;
+    p->sched_queue = mlfq_base_queue(priority);
+    p->sched_ticks = 0;
+    p->sched_wait = 0;
+    release(&ptable.lock);
+    return 0;
+  }
+  release(&ptable.lock);
   return -1;
 }
 
@@ -359,8 +442,18 @@ setscheduler(int pid, int policy, int priority)
 void
 yield(void)
 {
+  struct proc *p;
+
   acquire(&ptable.lock);
-  myproc()->state = RUNNABLE;
+  p = myproc();
+  p->sched_ticks++;
+  if(p->sched_ticks >= mlfq_quantum(p->sched_queue)){
+    p->sched_ticks = 0;
+    p->sched_wait = 0;
+    if(p->sched_queue < MLFQ_LEVELS - 1)
+      p->sched_queue++;
+  }
+  p->state = RUNNABLE;
   sched();
   release(&ptable.lock);
 }
@@ -438,6 +531,8 @@ sleep(void *chan, struct spinlock *lk)
   // Go to sleep.
   p->chan = chan;
   p->state = SLEEPING;
+  p->sched_ticks = 0;
+  p->sched_wait = 0;
 
   sched();
 
@@ -459,9 +554,14 @@ wakeup1(void *chan)
 {
   struct proc *p;
 
-  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++)
-    if(p->state == SLEEPING && p->chan == chan)
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->state == SLEEPING && p->chan == chan){
       p->state = RUNNABLE;
+      p->sched_queue = mlfq_wake_queue(p->sched_priority);
+      p->sched_ticks = 0;
+      p->sched_wait = 0;
+    }
+  }
 }
 
 // Wake up all processes sleeping on chan.
@@ -486,8 +586,12 @@ kill(int pid)
     if(p->pid == pid){
       p->killed = 1;
       // Wake process from sleep if necessary.
-      if(p->state == SLEEPING)
+      if(p->state == SLEEPING){
         p->state = RUNNABLE;
+        p->sched_queue = mlfq_wake_queue(p->sched_priority);
+        p->sched_ticks = 0;
+        p->sched_wait = 0;
+      }
       release(&ptable.lock);
       return 0;
     }

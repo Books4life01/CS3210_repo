@@ -53,7 +53,10 @@ struct proc {
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
 
-  // TODO: add the metadata for your scheduler.
+  int sched_priority;          // Larger values have higher priority.
+  int sched_queue;             // 0 is highest, 2 is lowest.
+  int sched_ticks;             // CPU ticks used in this queue quantum.
+  int sched_wait;              // Runnable ticks since the last aging update.
 };
 
 // Process memory is laid out contiguously, low addresses first:

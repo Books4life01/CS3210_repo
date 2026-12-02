@@ -115,6 +115,7 @@ void            procdump(void);
 void            scheduler(void) __attribute__((noreturn));
 int             setscheduler(int, int, int);
 void            sched(void);
+void            mlfq_age(void);
 void            setproc(struct proc*);
 void            sleep(void*, struct spinlock*);
 void            userinit(void);

@@ -54,6 +54,7 @@ trap(struct trapframe *tf)
       ticks++;
       wakeup(&ticks);
       release(&tickslock);
+      mlfq_age();
     }
     lapiceoi();
     break;
