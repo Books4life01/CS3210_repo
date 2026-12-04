@@ -25,3 +25,4 @@
 #define SYS_chown  24
 #define SYS_getuid 25
 #define SYS_report_stats 26
+#define SYS_bpf 27

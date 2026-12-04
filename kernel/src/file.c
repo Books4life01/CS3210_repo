@@ -85,10 +85,10 @@ filestat(struct file *f, struct stat *st)
 {
   if(f->type == FD_INODE){
     ilock(f->ip);
-    if(can_acess_file(f->ip, 1, 0) < 0){
-      iunlock(f->ip);
-      return -1;
-    }
+    // if(can_acess_file(f->ip, 1, 0) < 0){
+    //   iunlock(f->ip);
+    //   return -1;
+    // }
     stati(f->ip, st);
     iunlock(f->ip);
     return 0;
@@ -109,10 +109,10 @@ fileread(struct file *f, char *addr, int n)
   if(f->type == FD_INODE){
     ilock(f->ip);
     //check to ensure file has read acess
-    if(can_acess_file(f->ip, 1, 0)<0){
-      iunlock(f->ip);
-      return -1;
-    }
+    // if(can_acess_file(f->ip, 1, 0)<0){
+    //   iunlock(f->ip);
+    //   return -1;
+    // }
     if((r = readi(f->ip, addr, f->off, n)) > 0)
       f->off += r;
     iunlock(f->ip);
@@ -141,6 +141,14 @@ filewrite(struct file *f, char *addr, int n)
     // might be writing a device like the console.
     int max = ((MAXOPBLOCKS-1-1-2) / 2) * 512;
     int i = 0;
+
+    // ilock(f->ip);
+    // if(can_acess_file(f->ip, 0, 1) < 0){
+    //   iunlock(f->ip);
+    //   return -1;
+    // }
+    // iunlock(f->ip);
+
     while(i < n){
       int n1 = n - i;
       if(n1 > max)
@@ -148,12 +156,7 @@ filewrite(struct file *f, char *addr, int n)
 
       begin_op();
       ilock(f->ip);
-      //check to ensure file has read acess
-      if(can_acess_file(f->ip, 0, 1)<0){
-        iunlock(f->ip);
-        end_op();
-        return -1;
-      }
+
       if ((r = writei(f->ip, addr + i, f->off, n1)) > 0)
         f->off += r;
       iunlock(f->ip);

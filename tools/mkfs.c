@@ -272,7 +272,8 @@ iappend(uint inum, void *xp, int n)
   uint fbn, off, n1;
   struct dinode din;
   char buf[BSIZE];
-  uint indirect[NINDIRECT];
+  uint double_indirect_block[NINDIRECTPTRS];
+  uint single_indirect_block[NINDIRECTPTRS];
   uint x;
 
   rinode(inum, &din);
@@ -287,15 +288,33 @@ iappend(uint inum, void *xp, int n)
       }
       x = xint(din.addrs[fbn]);
     } else {
+      //add indirect structure
+
+
       if(xint(din.addrs[NDIRECT]) == 0){
         din.addrs[NDIRECT] = xint(freeblock++);
       }
-      rsect(xint(din.addrs[NDIRECT]), (char*)indirect);
-      if(indirect[fbn - NDIRECT] == 0){
-        indirect[fbn - NDIRECT] = xint(freeblock++);
-        wsect(xint(din.addrs[NDIRECT]), (char*)indirect);
+      rsect(xint(din.addrs[NDIRECT]), (char*)double_indirect_block);
+      uint dbn = fbn-NDIRECT;
+      uint double_indirect_block_num = xint(din.addrs[NDIRECT]);
+      uint indrect_block_idx = dbn/NINDIRECTPTRS;
+      uint direct_block_idx = dbn%NINDIRECTPTRS;
+      
+
+
+      if(xint(double_indirect_block[indrect_block_idx])==0){
+        double_indirect_block[indrect_block_idx] = xint(freeblock++);
+        wsect(double_indirect_block_num, (char*)double_indirect_block);
       }
-      x = xint(indirect[fbn-NDIRECT]);
+      uint single_indirect_block_num = xint(double_indirect_block[indrect_block_idx]);
+      rsect(single_indirect_block_num, (char*)single_indirect_block);
+      
+      if(xint(single_indirect_block[direct_block_idx])==0){
+        single_indirect_block[direct_block_idx]=xint(freeblock++);
+        wsect(single_indirect_block_num, (char*)single_indirect_block);
+      }
+      x = xint(single_indirect_block[direct_block_idx]);
+
     }
     n1 = min(n, (fbn + 1) * BSIZE - off);
     rsect(x, buf);

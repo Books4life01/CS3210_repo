@@ -22,7 +22,9 @@ struct superblock {
 };
 
 #define NDIRECT 11
-#define NINDIRECT (BSIZE / sizeof(uint))
+//we will use two layers of indirectoin
+#define NINDIRECTPTRS (BSIZE / sizeof(uint))
+#define NINDIRECT NINDIRECTPTRS*(BSIZE/sizeof(uint))
 #define MAXFILE (NDIRECT + NINDIRECT)
 
 #define PROT_R (1 << 0)

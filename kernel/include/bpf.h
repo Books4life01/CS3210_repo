@@ -63,6 +63,7 @@ struct bpf_vm {
     uint8_t mem[MEMSIZE];
     uint8_t map[MAPSIZE];
     struct bpf_insn insns[NUM_HOOKS][NUMINSNS];
+    uint32_t insn_cnt[NUM_HOOKS];
 };
 
 extern struct bpf_vm vm;

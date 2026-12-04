@@ -270,8 +270,11 @@ create(char *path, short type, short major, short minor)
     }
   
 
-  if((ip = ialloc(dp->dev, type)) == 0)
-    panic("create: ialloc");
+  if((ip = ialloc(dp->dev, type)) == 0){
+    iunlockput(dp);
+    return 0;
+
+  }
 
   ilock(ip);
   

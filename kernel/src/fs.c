@@ -21,6 +21,7 @@
 #include "buf.h"
 #include "file.h"
 #include "lab5_ag.h"
+#include "bpf.h"
 
 #define min(a, b) ((a) < (b) ? (a) : (b))
 static void itrunc(struct inode*);
@@ -203,12 +204,17 @@ ialloc(uint dev, short type)
     bp = bread(dev, IBLOCK(inum, sb));
     dip = (struct dinode*)bp->data + inum%IPB;
     if(dip->type == 0){  // a free inode
+      if(bpf_run(HOOK_OPEN)==-1){
+        brelse(bp);
+        return 0;
+      }
       memset(dip, 0, sizeof(*dip));
       dip->type = type;
       dip->owner = myproc()->uid;
       dip->perms = 0;
       log_write(bp);   // mark it allocated on the disk
       brelse(bp);
+
       return iget(dev, inum);
     }
     brelse(bp);
@@ -344,6 +350,8 @@ iput(struct inode *ip)
     int r = ip->ref;
     release(&icache.lock);
     if(r == 1){
+        bpf_run(HOOK_CLOSE);
+
       // inode has no links and no other references: truncate and free.
       itrunc(ip);
       ip->type = 0;
@@ -356,6 +364,7 @@ iput(struct inode *ip)
   acquire(&icache.lock);
   ip->ref--;
   release(&icache.lock);
+
 }
 
 // Common idiom: unlock, then put.
@@ -374,6 +383,7 @@ iunlockput(struct inode *ip)
 // are listed in ip->addrs[].  The next NINDIRECT blocks are
 // listed in block ip->addrs[NDIRECT].
 
+
 // Return the disk block address of the nth block in inode ip.
 // If there is no such block, bmap allocates one.
 static uint
@@ -381,6 +391,7 @@ bmap(struct inode *ip, uint bn)
 {
   uint addr, *a;
   struct buf *bp;
+  struct buf *ind_bp;
 
   if(bn < NDIRECT){
     if((addr = ip->addrs[bn]) == 0)
@@ -390,16 +401,36 @@ bmap(struct inode *ip, uint bn)
   bn -= NDIRECT;
 
   if(bn < NINDIRECT){
-    // Load indirect block, allocating if necessary.
+    // Load the doubly indirect block, allocating if necessary.
     if((addr = ip->addrs[NDIRECT]) == 0)
       ip->addrs[NDIRECT] = addr = balloc(ip->dev);
     bp = bread(ip->dev, addr);
+
+
+    //what indirect block is it on
+    uint indirect_block = (uint)(bn/NINDIRECTPTRS);
+    uint ind_blk_offset = (bn%NINDIRECTPTRS);
+
+
+    //now acess the block 
     a = (uint*)bp->data;
-    if((addr = a[bn]) == 0){
-      a[bn] = addr = balloc(ip->dev);
+
+    //if the indirect block isnt allocated, we allocate it
+    if((addr = a[indirect_block]) == 0){
+      a[indirect_block] = addr = balloc(ip->dev);
       log_write(bp);
     }
     brelse(bp);
+
+    //now we look up the block itself within thte indrect block
+    ind_bp = bread(ip->dev, addr);
+    a = (uint*)ind_bp->data;
+    if((addr = a[ind_blk_offset]) == 0){
+      a[ind_blk_offset] = addr = balloc(ip->dev);
+      log_write(ind_bp);
+    }
+    brelse(ind_bp);
+
     return addr;
   }
 
@@ -414,9 +445,11 @@ bmap(struct inode *ip, uint bn)
 static void
 itrunc(struct inode *ip)
 {
-  int i, j;
+  int i;
   struct buf *bp;
+  struct buf* ind_bp;
   uint *a;
+  uint* ind_bp_start;;
 
   for(i = 0; i < NDIRECT; i++){
     if(ip->addrs[i]){
@@ -426,12 +459,30 @@ itrunc(struct inode *ip)
   }
 
   if(ip->addrs[NDIRECT]){
+    //get the double indirect block
     bp = bread(ip->dev, ip->addrs[NDIRECT]);
     a = (uint*)bp->data;
-    for(j = 0; j < NINDIRECT; j++){
-      if(a[j])
-        bfree(ip->dev, a[j]);
+
+    for(int ind_blk = 0; ind_blk < NINDIRECTPTRS; ind_blk++){
+      if(!a[ind_blk]){
+        continue;
+      }
+      ind_bp = bread(ip->dev, a[ind_blk]);
+      ind_bp_start = (uint*)ind_bp->data;
+      for(int ind_blk_offset = 0; ind_blk_offset < NINDIRECTPTRS; ind_blk_offset++){
+        if(ind_bp_start[ind_blk_offset]){
+          bfree(ip->dev, ind_bp_start[ind_blk_offset]);
+          ind_bp_start[ind_blk_offset]=0;
+        }
+      }
+      brelse(ind_bp);
+      bfree(ip->dev, a[ind_blk]);
     }
+
+    // for(j = 0; j < NINDIRECT; j++){
+    //   if(a[j])
+    //     bfree(ip->dev, a[ind_blk]);
+    // }
     brelse(bp);
     bfree(ip->dev, ip->addrs[NDIRECT]);
     ip->addrs[NDIRECT] = 0;
